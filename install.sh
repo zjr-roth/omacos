@@ -31,7 +31,7 @@ export FORCE_CONFIGS SKIP_DEFAULTS
 # shellcheck source=install/lib.sh
 source "$OMACOS_ROOT/install/lib.sh"
 
-STEPS=(preflight homebrew packages configs macos-defaults ai finalize)
+STEPS=(preflight homebrew packages configs macos-defaults appearance ai finalize)
 
 banner() {
   cat <<'ART'

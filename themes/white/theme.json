@@ -1,0 +1,8 @@
+{
+  "name": "White",
+  "slug": "white",
+  "mode": "light",
+  "accent": "#6e6e6e",
+  "background": "#ffffff",
+  "foreground": "#000000"
+}

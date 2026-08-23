@@ -68,11 +68,19 @@ Do not guess bundle IDs.
 
 ## Themes
 
-A theme is a directory under `themes/<slug>/` containing `ghostty.conf`,
-`starship.toml`, `borders.sh`, and `theme.json`. Creating a new theme means
-adding such a directory to the repo — which is the one legitimate reason to
-touch the repo, and should be done as a git commit the user can review, not as
-a silent edit.
+A theme is a directory under `themes/<slug>/` whose `colors.toml` is the
+source of truth; `ghostty.conf`, `starship.toml`, `borders.sh`, `macos.env` and
+`theme.json` are generated from it by `tools/build-themes.sh`. Editing those
+generated files by hand is always wrong — edit `colors.toml` and rebuild.
+
+Creating a new theme means adding such a directory to the repo — which is the
+one legitimate reason to touch the repo, and should be done as a git commit the
+user can review, not as a silent edit.
+
+Applying a theme also changes macOS itself: light/dark, accent colour, selection
+highlight, the Finder folder icons, and the desktop wallpaper. If a user wants
+their folder icons back, that is `omacos theme folders reset`, not a manual
+xattr edit.
 
 Applying a theme is always `omacos theme set <slug>`, never hand-editing the
 symlink.

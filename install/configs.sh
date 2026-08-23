@@ -33,6 +33,14 @@ else
   info "Existing ~/.config/nvim found — leaving your Neovim setup alone"
 fi
 
+# Teach Neovim to follow the active theme. This is a lazy.nvim plugin spec, so
+# it only makes sense where there's a plugins directory to drop it into.
+if [[ -d "$HOME/.config/nvim/lua/plugins" ]]; then
+  install_config "config/nvim/omacos-theme.lua" "$HOME/.config/nvim/lua/plugins/omacos-theme.lua"
+else
+  info "No ~/.config/nvim/lua/plugins — skipping the Neovim theme hook"
+fi
+
 # Default theme, if none is set yet.
 if [[ ! -L "$HOME/.config/omacos/current-theme" ]]; then
   "$OMACOS_ROOT/bin/omacos" theme set tokyo-night

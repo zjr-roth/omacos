@@ -6,8 +6,28 @@ set -euo pipefail
 
 OMACOS_ROOT="${OMACOS_ROOT:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")/.." && pwd)}"
 OMACOS_CONFIG="$HOME/.config/omacos"
+OMACOS_STATE="$HOME/.local/state/omacos"
 THEMES_DIR="$OMACOS_ROOT/themes"
+LIBEXEC="$OMACOS_ROOT/libexec"
 CURRENT_THEME_LINK="$OMACOS_CONFIG/current-theme"
+CURRENT_BG_LINK="$OMACOS_STATE/current-background"
+ICON_CACHE="$OMACOS_STATE/folder-icons"
+SYSTEM_ICONS="/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources"
+
+# Finder folders that get the theme's accent, each paired with the system icon
+# it is drawn from so the glyph (music note, camera, clapperboard) survives.
+FOLDER_ICONS=(
+  "$HOME::HomeFolderIcon.icns"
+  "$HOME/Desktop::DesktopFolderIcon.icns"
+  "$HOME/Documents::DocumentsFolderIcon.icns"
+  "$HOME/Downloads::DownloadsFolder.icns"
+  "$HOME/Movies::MovieFolderIcon.icns"
+  "$HOME/Music::MusicFolderIcon.icns"
+  "$HOME/Pictures::PicturesFolderIcon.icns"
+  "$HOME/Public::GenericFolderIcon.icns"
+  "$HOME/Applications::ApplicationsFolderIcon.icns"
+  "$HOME/Developer::DeveloperFolderIcon.icns"
+)
 
 if [[ -t 1 ]]; then
   BOLD=$'\033[1m'; DIM=$'\033[2m'; GREEN=$'\033[32m'
@@ -31,9 +51,11 @@ ${BOLD}COMMANDS${RESET}
   install [flags]       Run the full bootstrap (idempotent)
   update                Pull the latest omacos and re-run install
   theme list            List available themes
-  theme set <name>      Apply a theme
+  theme set <name>      Apply a theme everywhere
   theme next            Cycle to the next theme
   theme current         Print the active theme
+  theme wallpaper       Cycle to the next wallpaper in the current theme
+  theme folders reset   Restore the stock Finder folder icons
   pkg <formula>...      Install packages and record them in Brewfile.local
   config <tool>         Open a config in \$EDITOR (aerospace|ghostty|zsh|starship|nvim)
   reload                Reload AeroSpace, borders, and the shell config
@@ -42,7 +64,7 @@ ${BOLD}COMMANDS${RESET}
   version               Print the version
 
 ${BOLD}EXAMPLES${RESET}
-  omacos theme set catppuccin-mocha
+  omacos theme set catppuccin
   omacos pkg httpie postgresql@16
   omacos config aerospace
 EOF
@@ -62,11 +84,18 @@ cmd_update() {
 cmd_theme() {
   local sub="${1:-list}"; shift || true
   case "$sub" in
-    list)    theme_list ;;
-    set)     theme_set "${1:?usage: omacos theme set <name>}" ;;
-    next)    theme_next ;;
-    current) theme_current ;;
-    *)       die "Unknown theme command: $sub" ;;
+    list)      theme_list ;;
+    set)       theme_set "${1:?usage: omacos theme set <name>}" ;;
+    next)      theme_next ;;
+    current)   theme_current ;;
+    wallpaper) theme_wallpaper_next ;;
+    folders)
+      case "${1:-}" in
+        reset) folders_reset ;;
+        *)     die "usage: omacos theme folders reset" ;;
+      esac
+      ;;
+    *)         die "Unknown theme command: $sub" ;;
   esac
 }
 
@@ -92,25 +121,42 @@ theme_set() {
   local dir="$THEMES_DIR/$name"
   [[ -d "$dir" ]] || die "No such theme: $name (try 'omacos theme list')"
 
-  mkdir -p "$OMACOS_CONFIG"
+  mkdir -p "$OMACOS_CONFIG" "$OMACOS_STATE"
   ln -sfn "$dir" "$CURRENT_THEME_LINK"
 
+  # Ghostty reads the theme through current-theme, so the symlink above is all
+  # it needs. Everything below is a tool that cannot follow a symlink itself.
+
   # Starship has no include mechanism, so copy the palette in.
-  [[ -f "$dir/starship.toml" ]] && cp "$dir/starship.toml" "$HOME/.config/starship/starship.toml"
+  if [[ -f "$dir/starship.toml" ]]; then
+    mkdir -p "$HOME/.config/starship"
+    cp "$dir/starship.toml" "$HOME/.config/starship/starship.toml"
+  fi
 
   # Borders reads a shell script.
   if [[ -f "$dir/borders.sh" ]]; then
+    mkdir -p "$HOME/.config/borders"
     cp "$dir/borders.sh" "$HOME/.config/borders/bordersrc"
     chmod +x "$HOME/.config/borders/bordersrc"
   fi
 
+  # Neovim needs nothing here: config/nvim/omacos-theme.lua reads the theme's
+  # neovim.lua through the same symlink on the next start.
+
+  apply_macos_appearance "$dir"
+  apply_folder_icons "$dir" "$name"
+  apply_wallpaper "$dir" first
+
   reload_visuals
   ok "Theme set to $name"
-  echo "${DIM}  Restart Ghostty windows to pick up the new colors.${RESET}"
+  echo "${DIM}  Ghostty and Neovim pick this up in new windows — neither hot-reloads.${RESET}"
+  if [[ "${OMACOS_APPEARANCE_DEFERRED:-false}" == "true" ]]; then
+    echo "${DIM}  Log out and back in for the accent colour to reach every app.${RESET}"
+  fi
 }
 
 theme_next() {
-  local themes current idx next
+  local themes current idx next i
   themes=($(ls "$THEMES_DIR"))
   current="$(theme_current 2>/dev/null || echo "${themes[0]}")"
   for i in "${!themes[@]}"; do
@@ -118,6 +164,124 @@ theme_next() {
   done
   next="${themes[$(( (${idx:-0} + 1) % ${#themes[@]} ))]}"
   theme_set "$next"
+}
+
+# --------------------------------------------------------------- macOS chrome
+
+# Dress macOS itself: light/dark, accent, selection colour. Values come from the
+# theme's generated macos.env so this stays assignment-free.
+apply_macos_appearance() {
+  local dir="$1"
+  [[ -f "$dir/macos.env" ]] || return 0
+
+  # shellcheck source=/dev/null
+  . "$dir/macos.env"
+
+  # AppleInterfaceStyle is absent for light mode, "Dark" for dark.
+  if [[ "$OMACOS_INTERFACE_STYLE" == "Dark" ]]; then
+    defaults write -g AppleInterfaceStyle -string Dark
+  else
+    defaults delete -g AppleInterfaceStyle 2>/dev/null || true
+  fi
+
+  # macOS only accepts one of eight accents; the theme's exact colour still
+  # lands on the selection highlight, which does take arbitrary RGB.
+  defaults write -g AppleAccentColor -int "$OMACOS_ACCENT_COLOR"
+  defaults write -g AppleHighlightColor -string "$OMACOS_HIGHLIGHT_COLOR"
+
+  # `defaults write` alone leaves running apps on the old appearance. System
+  # Events posts the change immediately, but only with an Automation grant —
+  # install/appearance.sh asks for it once. Without it we still wrote the
+  # preference, so a logout finishes the job.
+  local want="true"
+  [[ "$OMACOS_INTERFACE_STYLE" == "Dark" ]] || want="false"
+  if ! osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $want" >/dev/null 2>&1; then
+    OMACOS_APPEARANCE_DEFERRED=true
+  fi
+}
+
+# macOS has no themed-folder setting, so recolour the icons and attach them.
+apply_folder_icons() {
+  local dir="$1" name="$2"
+  [[ -f "$dir/macos.env" ]] || return 0
+  [[ -f "$LIBEXEC/omacos-folders.js" ]] || return 0
+
+  # shellcheck source=/dev/null
+  . "$dir/macos.env"
+
+  local pairs=() entry folder icon
+  for entry in "${FOLDER_ICONS[@]}"; do
+    folder="${entry%%::*}"
+    icon="${entry##*::}"
+    [[ -d "$folder" ]] || continue
+    [[ -f "$SYSTEM_ICONS/$icon" ]] || icon="GenericFolderIcon.icns"
+    pairs+=("$folder::$SYSTEM_ICONS/$icon")
+  done
+  [[ ${#pairs[@]} -gt 0 ]] || return 0
+
+  mkdir -p "$ICON_CACHE/$name"
+  if osascript -l JavaScript "$LIBEXEC/omacos-folders.js" \
+      "$OMACOS_FOLDER_SHADOW" "$OMACOS_FOLDER_HIGHLIGHT" \
+      "$ICON_CACHE/$name" "${pairs[@]}" >/dev/null 2>&1; then
+    killall Finder >/dev/null 2>&1 || true
+  else
+    warn "Could not retint the Finder folder icons"
+  fi
+}
+
+folders_reset() {
+  local folders=() entry
+  for entry in "${FOLDER_ICONS[@]}"; do folders+=("${entry%%::*}"); done
+  osascript -l JavaScript "$LIBEXEC/omacos-folders.js" --reset "${folders[@]}" >/dev/null 2>&1 || true
+  killall Finder >/dev/null 2>&1 || true
+  ok "Restored the stock Finder folder icons"
+}
+
+# ----------------------------------------------------------------- wallpapers
+
+theme_backgrounds() {
+  local dir="$1"
+  [[ -d "$dir/backgrounds" ]] || return 0
+  find "$dir/backgrounds" -maxdepth 1 -type f \
+    \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.heic' \) \
+    | sort
+}
+
+# apply_wallpaper <theme-dir> <first|next>
+apply_wallpaper() {
+  local dir="$1" mode="${2:-first}"
+  local backgrounds=() current="" chosen="" i idx=-1
+
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && backgrounds+=("$line")
+  done < <(theme_backgrounds "$dir")
+  [[ ${#backgrounds[@]} -gt 0 ]] || return 0
+
+  if [[ "$mode" == "next" ]]; then
+    current="$(readlink "$CURRENT_BG_LINK" 2>/dev/null || echo "")"
+    for i in "${!backgrounds[@]}"; do
+      [[ "${backgrounds[$i]}" == "$current" ]] && idx=$i && break
+    done
+    chosen="${backgrounds[$(( (idx + 1) % ${#backgrounds[@]} ))]}"
+  else
+    chosen="${backgrounds[0]}"
+  fi
+
+  mkdir -p "$OMACOS_STATE"
+  if osascript -l JavaScript "$LIBEXEC/omacos-wallpaper.js" "$chosen" >/dev/null 2>&1; then
+    ln -sfn "$chosen" "$CURRENT_BG_LINK"
+  else
+    warn "Could not set the wallpaper ($(basename "$chosen"))"
+  fi
+}
+
+theme_wallpaper_next() {
+  local name dir
+  name="$(theme_current 2>/dev/null || echo '')"
+  [[ -n "$name" && "$name" != "none" ]] || die "No theme set — run 'omacos theme set <name>'"
+  dir="$THEMES_DIR/$name"
+  apply_wallpaper "$dir" next
+  ok "Wallpaper: $(basename "$(readlink "$CURRENT_BG_LINK" 2>/dev/null || echo 'unchanged')")"
 }
 
 reload_visuals() {

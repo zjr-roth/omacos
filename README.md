@@ -101,8 +101,10 @@ of Cmd, and fighting it produces misery.
 omacos install            # Full bootstrap (idempotent)
 omacos update             # Pull latest, re-run install
 omacos theme list         # Show available themes
-omacos theme set <name>   # Apply a theme
+omacos theme set <name>   # Apply a theme everywhere
 omacos theme next         # Cycle to the next theme
+omacos theme wallpaper    # Cycle wallpapers within the current theme
+omacos theme folders reset  # Restore the stock Finder folder icons
 omacos pkg <formula>      # Install a package and record it
 omacos doctor             # Diagnose a broken setup
 omacos config <tool>      # Open a config file in $EDITOR
@@ -110,19 +112,68 @@ omacos config <tool>      # Open a config file in $EDITOR
 
 ## Themes
 
-Themes live in `themes/<name>/` and set colors for Ghostty, Starship, borders,
-and the bar in one shot.
+22 themes ported from [Omarchy](https://omarchy.org/manual/themes/). One command
+re-dresses the whole machine:
+
+| Surface | What changes |
+| --- | --- |
+| Ghostty | Background, foreground, cursor, 16-color palette |
+| Starship | Prompt colors, via a `[palettes.omacos]` table |
+| borders | Active/inactive window border colors |
+| Neovim | Colorscheme — the theme's own plugin, or `aether.nvim` fed its palette |
+| macOS | Light/dark, accent color, selection highlight |
+| Finder | Folder icons retinted to the accent |
+| Desktop | Wallpaper, from the theme's own backgrounds |
 
 ```
 themes/tokyo-night/
-├── ghostty.conf
-├── starship.toml
-├── borders.sh
-└── theme.json
+├── colors.toml      Source of truth — the whole palette
+├── ghostty.conf     generated
+├── starship.toml    generated
+├── borders.sh       generated
+├── macos.env        generated — appearance, accent, folder tint
+├── theme.json       generated — name, mode, accent
+├── neovim.lua       the theme's colorscheme spec
+└── backgrounds/     wallpapers, cycled by `omacos theme wallpaper`
 ```
 
-Ship a new one by copying a directory and editing the values. Pull requests
-welcome.
+| Theme | Mode | Theme | Mode |
+| --- | --- | --- | --- |
+| `catppuccin` | dark | `matte-black` | dark |
+| `catppuccin-latte` | light | `miasma` | dark |
+| `ethereal` | dark | `nord` | dark |
+| `everforest` | dark | `osaka-jade` | dark |
+| `flexoki-light` | light | `retro-82` | dark |
+| `gruvbox` | dark | `ristretto` | dark |
+| `hackerman` | dark | `rose-pine` | light |
+| `kanagawa` | dark | `solitude` | dark |
+| `last-horizon` | dark | `tokyo-night` | dark |
+| `lumon` | dark | `vantablack` | dark |
+| `lupine` | light | `white` | light |
+
+### What macOS will and will not do
+
+Finder has no themed-folder setting, so omacos recolors the system folder icons
+itself and attaches them as ordinary custom icons. Reversible with
+`omacos theme folders reset`, or per folder via Get Info.
+
+The accent color snaps to the nearest of Apple's eight presets — that is the
+only thing `AppleAccentColor` accepts. The theme's exact color still lands on
+the selection highlight, which does take arbitrary RGB.
+
+Ghostty and Neovim do not hot-reload. New windows only.
+
+### Adding a theme
+
+Write `themes/<slug>/colors.toml`, then:
+
+```bash
+./tools/build-themes.sh
+```
+
+That regenerates every derived file from the palette. It never overwrites
+`neovim.lua` or `backgrounds/`, so a theme can ship its own colorscheme plugin
+and its own wallpapers. Pull requests welcome.
 
 ## AI
 

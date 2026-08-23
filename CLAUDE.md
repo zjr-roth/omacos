@@ -20,10 +20,13 @@ install/
   packages.sh       brew bundle + user's Brewfile.local.
   configs.sh        Place configs into ~/, hook zsh, install LazyVim.
   macos-defaults.sh System preference tweaks via `defaults write`.
+  appearance.sh     Prime the Automation grant for light/dark switching.
   ai.sh             Agent CLI stubs, skill symlinks.
   finalize.sh       Start services, symlink the CLI onto PATH.
 config/             Default configs, copied to ~/ at install.
-themes/<slug>/      ghostty.conf, starship.toml, borders.sh, theme.json.
+themes/<slug>/      colors.toml (source) + generated per-tool configs.
+libexec/            JXA helpers for the macOS APIs bash cannot reach.
+tools/              Maintainer scripts. Not shipped behaviour.
 bin/omacos          User-facing CLI dispatcher.
 skills/omacos/      Agent skill shipped to ~/.claude/skills etc.
 Formula/omacos.rb   Homebrew formula (lives in the tap repo when published).
@@ -70,8 +73,13 @@ on your daily machine.
 and why it earns a place. The Brewfile is curated, not a dumping ground — every
 addition costs install time for every user.
 
-**A theme:** copy `themes/tokyo-night/`, change the hex values in all four
-files, keep the filenames identical. Slug must match the directory name.
+**A theme:** write `themes/<slug>/colors.toml` and run `./tools/build-themes.sh`.
+That is the only supported route — `ghostty.conf`, `starship.toml`, `borders.sh`,
+`macos.env` and `theme.json` are all generated from the palette, and hand-edits
+to them are lost on the next build. The generator leaves `neovim.lua` and
+`backgrounds/` alone, so a theme can ship its own colorscheme plugin and its own
+wallpapers; without a `neovim.lua` it generates one driving `aether.nvim` from
+the palette. Slug must match the directory name.
 
 **An install step:** create `install/<name>.sh`, add the name to the `STEPS`
 array in `install.sh`. Use `return`, never `exit`.
@@ -94,3 +102,17 @@ full logout. Say so in the output rather than leaving users confused.
 
 Homebrew casks that install apps to `/Applications` may trigger Gatekeeper and
 Accessibility prompts that no script can click through. Detect and instruct.
+
+**macOS ships bash 3.2** and that is the only bash on a fresh machine. No
+associative arrays, no `${var^^}`, no `mapfile`. `${!indirect}` does work, and
+is how `tools/build-themes.sh` carries a palette around.
+
+Finder folder colours are not a setting. `AppleAccentColor` takes one of eight
+preset integers and does not touch folder artwork at all, so themed folders mean
+recolouring the icons and attaching them per folder. Always leave a way back —
+`omacos theme folders reset`.
+
+Wallpaper and folder icons go through `NSWorkspace`, which needs no permission.
+Flipping light/dark immediately needs System Events, which needs an Automation
+grant; `defaults write` alone waits for the next login. Do not reach for System
+Events where an AppKit call exists.
