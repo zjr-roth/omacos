@@ -12,6 +12,17 @@ brew install omacos
 omacos install
 ```
 
+**First-time setup notes:**
+
+1. **Tap trust** — Homebrew will prompt you to trust third-party taps:
+   ```bash
+   brew trust nikitabobko/tap        # for AeroSpace
+   brew trust felixkratz/formulae    # for JankyBorders
+   ```
+   This is a Homebrew security feature introduced in recent versions.
+
+2. **Accessibility permission** — After installation, open AeroSpace from Applications and grant it Accessibility permission in System Settings > Privacy & Security > Accessibility. AeroSpace will not function without this.
+
 ## What you get
 
 | Layer | Tool | Omarchy equivalent |
@@ -140,6 +151,27 @@ stomping the git-managed repo.
 - macOS 13 (Ventura) or later
 - Apple Silicon or Intel
 - Xcode Command Line Tools (the installer prompts if missing)
+
+## Troubleshooting
+
+### borders fails to install
+
+JankyBorders requires up-to-date Command Line Tools. If you see an error like "Your Command Line Tools are too outdated", update them:
+
+```bash
+sudo rm -rf /Library/Developer/CommandLineTools
+sudo xcode-select --install
+```
+
+Then re-run `omacos install`. Window borders are optional — AeroSpace works fine without them.
+
+### Accessibility permission not granted
+
+AeroSpace requires Accessibility permission to manage windows. If windows aren't tiling:
+
+1. Open **System Settings > Privacy & Security > Accessibility**
+2. Ensure **AeroSpace** is listed and enabled
+3. If not listed, try triggering a window action (e.g., `alt+enter`) to prompt macOS
 
 ## Uninstall
 

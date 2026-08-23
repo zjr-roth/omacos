@@ -8,6 +8,10 @@
 # ---------------------------------------------------------------------------
 export PATH="$HOME/.local/bin:$PATH"
 
+# Ghostty CLI — cask installs the app but not the CLI binary
+[[ -d "/Applications/Ghostty.app" ]] && \
+  export PATH="/Applications/Ghostty.app/Contents/MacOS:$PATH"
+
 # ---------------------------------------------------------------------------
 # History — large, shared, deduplicated
 # ---------------------------------------------------------------------------
