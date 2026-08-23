@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+#
+# omacos — command dispatcher
+#
+set -euo pipefail
+
+OMACOS_ROOT="${OMACOS_ROOT:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")/.." && pwd)}"
+OMACOS_CONFIG="$HOME/.config/omacos"
+THEMES_DIR="$OMACOS_ROOT/themes"
+CURRENT_THEME_LINK="$OMACOS_CONFIG/current-theme"
+
+if [[ -t 1 ]]; then
+  BOLD=$'\033[1m'; DIM=$'\033[2m'; GREEN=$'\033[32m'
+  YELLOW=$'\033[33m'; RED=$'\033[31m'; RESET=$'\033[0m'
+else
+  BOLD=""; DIM=""; GREEN=""; YELLOW=""; RED=""; RESET=""
+fi
+
+ok()   { echo "${GREEN}✓${RESET} $*"; }
+warn() { echo "${YELLOW}!${RESET} $*" >&2; }
+die()  { echo "${RED}✗${RESET} $*" >&2; exit 1; }
+
+usage() {
+  cat <<EOF
+${BOLD}omacos${RESET} — a keyboard-driven macOS environment
+
+${BOLD}USAGE${RESET}
+  omacos <command> [args]
+
+${BOLD}COMMANDS${RESET}
+  install [flags]       Run the full bootstrap (idempotent)
+  update                Pull the latest omacos and re-run install
+  theme list            List available themes
+  theme set <name>      Apply a theme
+  theme next            Cycle to the next theme
+  theme current         Print the active theme
+  pkg <formula>...      Install packages and record them in Brewfile.local
+  config <tool>         Open a config in \$EDITOR (aerospace|ghostty|zsh|starship|nvim)
+  reload                Reload AeroSpace, borders, and the shell config
+  doctor                Diagnose common problems
+  uninstall             Remove omacos hooks (keeps your configs)
+  version               Print the version
+
+${BOLD}EXAMPLES${RESET}
+  omacos theme set catppuccin-mocha
+  omacos pkg httpie postgresql@16
+  omacos config aerospace
+EOF
+}
+
+# ---------------------------------------------------------------------------
+cmd_install() { exec "$OMACOS_ROOT/install.sh" "$@"; }
+
+cmd_update() {
+  [[ -d "$OMACOS_ROOT/.git" ]] || die "$OMACOS_ROOT is not a git checkout — update via 'brew upgrade omacos'"
+  echo "Updating omacos..."
+  git -C "$OMACOS_ROOT" pull --ff-only
+  "$OMACOS_ROOT/install.sh"
+}
+
+# ---------------------------------------------------------------------------
+cmd_theme() {
+  local sub="${1:-list}"; shift || true
+  case "$sub" in
+    list)    theme_list ;;
+    set)     theme_set "${1:?usage: omacos theme set <name>}" ;;
+    next)    theme_next ;;
+    current) theme_current ;;
+    *)       die "Unknown theme command: $sub" ;;
+  esac
+}
+
+theme_list() {
+  local current; current="$(theme_current 2>/dev/null || echo '')"
+  for dir in "$THEMES_DIR"/*/; do
+    local name; name="$(basename "$dir")"
+    if [[ "$name" == "$current" ]]; then
+      echo "  ${GREEN}●${RESET} ${BOLD}$name${RESET}"
+    else
+      echo "  ${DIM}○${RESET} $name"
+    fi
+  done
+}
+
+theme_current() {
+  [[ -L "$CURRENT_THEME_LINK" ]] || { echo "none"; return 1; }
+  basename "$(readlink "$CURRENT_THEME_LINK")"
+}
+
+theme_set() {
+  local name="$1"
+  local dir="$THEMES_DIR/$name"
+  [[ -d "$dir" ]] || die "No such theme: $name (try 'omacos theme list')"
+
+  mkdir -p "$OMACOS_CONFIG"
+  ln -sfn "$dir" "$CURRENT_THEME_LINK"
+
+  # Starship has no include mechanism, so copy the palette in.
+  [[ -f "$dir/starship.toml" ]] && cp "$dir/starship.toml" "$HOME/.config/starship/starship.toml"
+
+  # Borders reads a shell script.
+  if [[ -f "$dir/borders.sh" ]]; then
+    cp "$dir/borders.sh" "$HOME/.config/borders/bordersrc"
+    chmod +x "$HOME/.config/borders/bordersrc"
+  fi
+
+  reload_visuals
+  ok "Theme set to $name"
+  echo "${DIM}  Restart Ghostty windows to pick up the new colors.${RESET}"
+}
+
+theme_next() {
+  local themes current idx next
+  themes=($(ls "$THEMES_DIR"))
+  current="$(theme_current 2>/dev/null || echo "${themes[0]}")"
+  for i in "${!themes[@]}"; do
+    [[ "${themes[$i]}" == "$current" ]] && idx=$i && break
+  done
+  next="${themes[$(( (${idx:-0} + 1) % ${#themes[@]} ))]}"
+  theme_set "$next"
+}
+
+reload_visuals() {
+  command -v borders >/dev/null && { brew services restart borders >/dev/null 2>&1 || true; }
+  command -v aerospace >/dev/null && aerospace reload-config >/dev/null 2>&1 || true
+}
+
+# ---------------------------------------------------------------------------
+cmd_pkg() {
+  [[ $# -gt 0 ]] || die "usage: omacos pkg <formula>..."
+  local local_brewfile="$OMACOS_CONFIG/Brewfile.local"
+  mkdir -p "$OMACOS_CONFIG"; touch "$local_brewfile"
+
+  for formula in "$@"; do
+    if brew install "$formula"; then
+      if ! grep -q "\"$formula\"" "$local_brewfile"; then
+        echo "brew \"$formula\"" >> "$local_brewfile"
+      fi
+      ok "Installed $formula and recorded it in Brewfile.local"
+    else
+      warn "Failed to install $formula"
+    fi
+  done
+}
+
+# ---------------------------------------------------------------------------
+cmd_config() {
+  local tool="${1:?usage: omacos config <aerospace|ghostty|zsh|starship|nvim>}"
+  local path
+  case "$tool" in
+    aerospace) path="$HOME/.aerospace.toml" ;;
+    ghostty)   path="$HOME/.config/ghostty/config" ;;
+    zsh)       path="$OMACOS_CONFIG/local.zsh"; touch "$path" ;;
+    starship)  path="$HOME/.config/starship/starship.toml" ;;
+    nvim)      path="$HOME/.config/nvim" ;;
+    brewfile)  path="$OMACOS_CONFIG/Brewfile.local"; touch "$path" ;;
+    *)         die "Unknown config: $tool" ;;
+  esac
+  "${EDITOR:-nvim}" "$path"
+}
+
+# ---------------------------------------------------------------------------
+cmd_reload() {
+  reload_visuals
+  ok "AeroSpace and borders reloaded"
+  echo "${DIM}  Run 'exec zsh' to reload your shell.${RESET}"
+}
+
+# ---------------------------------------------------------------------------
+cmd_doctor() {
+  echo "${BOLD}omacos doctor${RESET}"
+  echo
+
+  echo "System"
+  echo "  macOS:     $(sw_vers -productVersion)"
+  echo "  Arch:      $(uname -m)"
+  echo "  Shell:     $SHELL"
+  echo "  omacos:    $OMACOS_ROOT"
+  [[ -f "$OMACOS_CONFIG/last-install" ]] && \
+    echo "  Installed: $(cat "$OMACOS_CONFIG/last-install")"
+  echo
+
+  echo "Commands"
+  local missing=0
+  for c in brew aerospace borders ghostty nvim starship zoxide fzf rg fd eza bat lazygit gh claude; do
+    if command -v "$c" >/dev/null 2>&1; then
+      printf "  ${GREEN}✓${RESET} %s\n" "$c"
+    else
+      printf "  ${RED}✗${RESET} %s ${DIM}(missing)${RESET}\n" "$c"
+      missing=$((missing + 1))
+    fi
+  done
+  echo
+
+  echo "Configs"
+  for f in "$HOME/.aerospace.toml" "$HOME/.config/ghostty/config" \
+           "$HOME/.config/starship/starship.toml" "$OMACOS_CONFIG/omacos.zsh"; do
+    if [[ -e "$f" ]]; then
+      printf "  ${GREEN}✓${RESET} %s\n" "${f/#$HOME/~}"
+    else
+      printf "  ${RED}✗${RESET} %s ${DIM}(missing)${RESET}\n" "${f/#$HOME/~}"
+    fi
+  done
+  echo
+
+  echo "Services"
+  if pgrep -x AeroSpace >/dev/null 2>&1; then
+    printf "  ${GREEN}✓${RESET} AeroSpace running\n"
+  else
+    printf "  ${RED}✗${RESET} AeroSpace not running ${DIM}(open it and grant Accessibility permission)${RESET}\n"
+  fi
+  pgrep -x borders >/dev/null 2>&1 \
+    && printf "  ${GREEN}✓${RESET} borders running\n" \
+    || printf "  ${YELLOW}!${RESET} borders not running ${DIM}(brew services start borders)${RESET}\n"
+  echo
+
+  echo "Theme"
+  echo "  Active: $(theme_current 2>/dev/null || echo 'none set')"
+  echo
+
+  if (( missing > 0 )); then
+    warn "$missing command(s) missing — try: omacos install"
+  else
+    ok "Everything looks healthy."
+  fi
+}
+
+# ---------------------------------------------------------------------------
+cmd_uninstall() {
+  echo "This removes omacos hooks. Your ~/.config files are kept."
+  read -r -p "Continue? [y/N] " reply
+  [[ "$reply" =~ ^[Yy]$ ]] || { echo "Cancelled."; exit 0; }
+
+  for d in "$HOME/.claude/skills/omacos" "$HOME/.codex/skills/omacos" "$HOME/.agents/skills/omacos"; do
+    [[ -L "$d" ]] && rm "$d" && ok "Removed $d"
+  done
+
+  if grep -q "omacos.zsh" "$HOME/.zshrc" 2>/dev/null; then
+    warn "Remove the omacos lines from ~/.zshrc manually (kept, to avoid mangling your file)."
+  fi
+
+  command -v borders >/dev/null && brew services stop borders >/dev/null 2>&1 || true
+  ok "omacos hooks removed. 'brew uninstall omacos' completes it."
+}
+
+# ---------------------------------------------------------------------------
+main() {
+  local cmd="${1:-help}"; shift || true
+  case "$cmd" in
+    install)          cmd_install "$@" ;;
+    update)           cmd_update ;;
+    theme)            cmd_theme "$@" ;;
+    pkg|package)      cmd_pkg "$@" ;;
+    config)           cmd_config "$@" ;;
+    reload)           cmd_reload ;;
+    doctor)           cmd_doctor ;;
+    uninstall)        cmd_uninstall ;;
+    version|-v)       echo "omacos 0.1.0" ;;
+    help|-h|--help)   usage ;;
+    *)                die "Unknown command: $cmd (try 'omacos help')" ;;
+  esac
+}
+
+main "$@"

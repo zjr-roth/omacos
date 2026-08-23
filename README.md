@@ -1,0 +1,153 @@
+# omacos
+
+An opinionated, keyboard-driven macOS development environment. One command, sane
+defaults, tiling windows, and AI agents wired in from the start.
+
+Inspired by [Omarchy](https://omarchy.org) — the same philosophy, adapted to
+hardware you already own.
+
+```bash
+brew tap YOURNAME/omacos
+brew install omacos
+omacos install
+```
+
+## What you get
+
+| Layer | Tool | Omarchy equivalent |
+|---|---|---|
+| Window manager | [AeroSpace](https://github.com/nikitabobko/AeroSpace) | Hyprland |
+| Window borders | [JankyBorders](https://github.com/FelixKratz/JankyBorders) | Hyprland borders |
+| Status bar | [SketchyBar](https://github.com/FelixKratz/SketchyBar) *(optional)* | Waybar |
+| Terminal | Ghostty | Ghostty |
+| Launcher | Raycast | Walker |
+| Editor | Neovim + LazyVim | Neovim + LazyVim |
+| Prompt | Starship | Starship |
+| AI agents | Claude Code, Codex, Gemini, Copilot | same |
+| Local models | Ollama, LM Studio | Ollama, LM Studio |
+
+Plus the CLI layer that makes a terminal pleasant to live in: `ripgrep`, `fd`,
+`fzf`, `bat`, `eza`, `zoxide`, `lazygit`, `btop`, `jq`, `gh`.
+
+## Philosophy
+
+**Opinionated, not restrictive.** Every default is a starting point you can
+override. Nothing is hidden.
+
+**Never clobber.** The installer backs up anything it would overwrite to
+`~/.config/<tool>/<file>.omacos-backup-<timestamp>`.
+
+**Two directories, one rule.**
+
+- `~/.local/share/omacos/` — the repo. Git-managed. Wiped and replaced on every
+  update. **Never edit anything here.**
+- `~/.config/` — your configs. Yours forever. Edit freely.
+
+**Idempotent.** Run `omacos install` as many times as you like.
+
+## Keybindings
+
+The modifier is **Option (`alt`)**, not Command — macOS has already claimed most
+of Cmd, and fighting it produces misery.
+
+### Windows
+
+| Key | Action |
+|---|---|
+| `alt + enter` | New terminal |
+| `alt + b` | Browser |
+| `alt + f` | Finder |
+| `alt + q` | Close window |
+| `alt + h/j/k/l` | Focus left/down/up/right |
+| `alt + shift + h/j/k/l` | Move window |
+| `alt + -` / `alt + =` | Resize |
+| `alt + /` | Toggle tiles horizontal/vertical |
+| `alt + ,` | Accordion layout |
+| `alt + shift + space` | Toggle floating |
+| `alt + shift + f` | Fullscreen |
+
+### Workspaces
+
+| Key | Action |
+|---|---|
+| `alt + 1..9` | Go to workspace |
+| `alt + shift + 1..9` | Move window to workspace |
+| `alt + tab` | Last workspace |
+| `alt + shift + tab` | Move workspace to next monitor |
+
+### Service mode (`alt + shift + ;`)
+
+| Key | Action |
+|---|---|
+| `esc` | Reload config |
+| `r` | Reset layout |
+| `backspace` | Close all windows but current |
+| `f` | Toggle floating/tiling |
+
+## The `omacos` command
+
+```
+omacos install            # Full bootstrap (idempotent)
+omacos update             # Pull latest, re-run install
+omacos theme list         # Show available themes
+omacos theme set <name>   # Apply a theme
+omacos theme next         # Cycle to the next theme
+omacos pkg <formula>      # Install a package and record it
+omacos doctor             # Diagnose a broken setup
+omacos config <tool>      # Open a config file in $EDITOR
+```
+
+## Themes
+
+Themes live in `themes/<name>/` and set colors for Ghostty, Starship, borders,
+and the bar in one shot.
+
+```
+themes/tokyo-night/
+├── ghostty.conf
+├── starship.toml
+├── borders.sh
+└── theme.json
+```
+
+Ship a new one by copying a directory and editing the values. Pull requests
+welcome.
+
+## AI
+
+Agent CLIs are installed but not authenticated — run each once and log in.
+
+```bash
+claude          # Claude Code
+codex           # OpenAI Codex
+gemini          # Google Gemini
+copilot         # GitHub Copilot
+```
+
+Local models via `ollama` (CLI) or LM Studio (GUI). Apple Silicon's unified
+memory makes this genuinely practical — a 30B model runs comfortably on 32GB.
+
+There's an omacos agent skill at `skills/omacos/SKILL.md`, symlinked into
+`~/.claude/skills/`, `~/.codex/skills/`, and `~/.agents/skills/`. It teaches
+agents the two-directory rule above so they edit `~/.config/` instead of
+stomping the git-managed repo.
+
+**Treat it as experimental.** Run in plan mode first, and know that
+`omacos install --force-configs` restores defaults if an agent makes a mess.
+
+## Requirements
+
+- macOS 13 (Ventura) or later
+- Apple Silicon or Intel
+- Xcode Command Line Tools (the installer prompts if missing)
+
+## Uninstall
+
+```bash
+omacos uninstall     # Removes symlinks and launch agents, keeps your configs
+brew uninstall omacos
+```
+
+## License
+
+MIT
