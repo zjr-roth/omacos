@@ -33,7 +33,8 @@ install_config() {
       return 0
     fi
     if [[ "${FORCE_CONFIGS:-false}" == "true" ]]; then
-      local backup="${dest}.omacos-backup-$(date +%Y%m%d%H%M%S)"
+      local backup
+      backup="${dest}.omacos-backup-$(date +%Y%m%d%H%M%S)"
       cp "$dest" "$backup"
       warn "Backed up existing $dest -> $backup"
     else
@@ -54,7 +55,8 @@ link_path() {
     [[ "$(readlink "$dest")" == "$src" ]] && { info "$dest already linked"; return 0; }
     rm "$dest"
   elif [[ -e "$dest" ]]; then
-    local backup="${dest}.omacos-backup-$(date +%Y%m%d%H%M%S)"
+    local backup
+    backup="${dest}.omacos-backup-$(date +%Y%m%d%H%M%S)"
     mv "$dest" "$backup"
     warn "Backed up $dest -> $backup"
   fi
