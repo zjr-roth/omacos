@@ -13,6 +13,12 @@ mkdir -p "$HOME/.config/omacos"
 cp "$OMACOS_ROOT/config/zsh/omacos.zsh" "$HOME/.config/omacos/omacos.zsh"
 ok "Installed ~/.config/omacos/omacos.zsh"
 
+# The AeroSpace config calls helper scripts for the bindings that need more
+# than one command. TOML cannot ask where the repo lives, and the repo moves
+# (Homebrew Cellar, ~/.local/share, a plain git checkout), so the config
+# reaches them through a stable symlink instead of a hardcoded path.
+link_path "$OMACOS_ROOT/libexec" "$HOME/.config/omacos/libexec"
+
 zshrc="$HOME/.zshrc"
 source_line='[[ -f ~/.config/omacos/omacos.zsh ]] && source ~/.config/omacos/omacos.zsh'
 touch "$zshrc"
@@ -20,7 +26,7 @@ if ! grep -qF "omacos.zsh" "$zshrc"; then
   printf '\n# omacos\n%s\n' "$source_line" >> "$zshrc"
   ok "Hooked omacos.zsh into ~/.zshrc"
 else
-  info "~/.zshrc already sources omacos.zsh"
+  info "$zshrc already sources omacos.zsh"
 fi
 
 # LazyVim, only if the user has no Neovim config yet.

@@ -36,6 +36,8 @@ brew "gh"                        # GitHub CLI
 brew "lazygit"                   # Git TUI
 brew "git-delta"                 # better diffs
 
+brew "lazydocker"                # Docker TUI — target of the alt+shift+d binding
+
 # ---- Editor ------------------------------------------------------------
 brew "neovim"
 brew "luarocks"                  # some LazyVim plugins want this
@@ -51,9 +53,9 @@ cask "lm-studio"                 # local models, GUI
 # ---- Apps --------------------------------------------------------------
 cask "raycast"                   # launcher — replaces Spotlight
 cask "font-jetbrains-mono-nerd-font"
+cask "obsidian"                  # notes — target of the alt+shift+o binding
 
 # ---- Optional (uncomment as desired) ----------------------------------
 # brew "sketchybar"              # status bar — powerful, fiddly
-# cask "obsidian"
 # cask "docker-desktop"
 # cask "zed"
