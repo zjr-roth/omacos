@@ -22,10 +22,10 @@ Create the GitHub repo and push:
 gh repo create omacos --public --source=. --remote=origin --push
 ```
 
-Replace `YOURNAME` throughout the repo with your GitHub username:
+Replace `zjr-roth` throughout the repo with your GitHub username:
 
 ```bash
-grep -rl YOURNAME . | xargs sed -i '' 's/YOURNAME/your-github-username/g'
+grep -rl zjr-roth . | xargs sed -i '' 's/zjr-roth/your-github-username/g'
 git commit -am "Set repo owner"
 ```
 
@@ -118,7 +118,7 @@ Homebrew requires the tap repo be named `homebrew-<tapname>`.
 git tag v0.1.0 && git push --tags
 
 # Get the tarball hash
-curl -sL https://github.com/YOURNAME/omacos/archive/refs/tags/v0.1.0.tar.gz \
+curl -sL https://github.com/zjr-roth/omacos/archive/refs/tags/v0.1.0.tar.gz \
   | shasum -a 256
 ```
 
@@ -126,7 +126,7 @@ Create a second repo named `homebrew-omacos`, put `Formula/omacos.rb` in it
 with that sha256 filled in, and push. Then anyone can run:
 
 ```bash
-brew tap YOURNAME/omacos
+brew tap zjr-roth/omacos
 brew install omacos
 omacos install
 ```
@@ -134,9 +134,9 @@ omacos install
 Verify before announcing:
 
 ```bash
-brew install --build-from-source YOURNAME/omacos/omacos
+brew install --build-from-source zjr-roth/omacos/omacos
 brew test omacos
-brew audit --strict --online YOURNAME/omacos/omacos
+brew audit --strict --online zjr-roth/omacos/omacos
 ```
 
 ---
@@ -164,7 +164,7 @@ The scaffold runs, but it's a skeleton. Roughly in order of value:
 
 These are deliberate — placeholders you'll want to fill:
 
-- `Formula/omacos.rb` has a dummy sha256 and `YOURNAME` placeholders.
+- `Formula/omacos.rb` has a dummy sha256 and `zjr-roth` placeholders.
 - SketchyBar is commented out in the Brewfile; there's no bar config yet.
 - The lazy agent stubs assume `npx` (via `mise` + node); if node isn't
   installed the first invocation fails with an unhelpful message. Worth adding

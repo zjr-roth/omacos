@@ -2,11 +2,11 @@
 #
 # One-line bootstrap, for people who don't want to tap first:
 #
-#   curl -fsSL https://raw.githubusercontent.com/YOURNAME/omacos/main/boot.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/zjr-roth/omacos/main/boot.sh | bash
 #
 set -euo pipefail
 
-REPO="${OMACOS_REPO:-https://github.com/YOURNAME/omacos.git}"
+REPO="${OMACOS_REPO:-https://github.com/zjr-roth/omacos.git}"
 DEST="${OMACOS_ROOT:-$HOME/.local/share/omacos}"
 
 echo "==> Bootstrapping omacos into $DEST"

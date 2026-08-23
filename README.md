@@ -7,7 +7,7 @@ Inspired by [Omarchy](https://omarchy.org) — the same philosophy, adapted to
 hardware you already own.
 
 ```bash
-brew tap YOURNAME/omacos
+brew tap zjr-roth/omacos
 brew install omacos
 omacos install
 ```
