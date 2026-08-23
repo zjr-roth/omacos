@@ -53,11 +53,13 @@ ${BOLD}COMMANDS${RESET}
   theme list            List available themes
   theme set <name>      Apply a theme everywhere
   theme next            Cycle to the next theme
+  theme pick            Choose a theme from a native picker
   theme current         Print the active theme
   theme wallpaper       Cycle to the next wallpaper in the current theme
   theme folders reset   Restore the stock Finder folder icons
   pkg <formula>...      Install packages and record them in Brewfile.local
   config <tool>         Open a config in \$EDITOR (aerospace|ghostty|zsh|starship|nvim)
+  keys                  Show the keybinding cheatsheet
   reload                Reload AeroSpace, borders, and the shell config
   doctor                Diagnose common problems
   uninstall             Remove omacos hooks (keeps your configs)
@@ -87,6 +89,7 @@ cmd_theme() {
     list)      theme_list ;;
     set)       theme_set "${1:?usage: omacos theme set <name>}" ;;
     next)      theme_next ;;
+    pick)      theme_pick ;;
     current)   theme_current ;;
     wallpaper) theme_wallpaper_next ;;
     folders)
@@ -156,14 +159,47 @@ theme_set() {
 }
 
 theme_next() {
-  local themes current idx next i
-  themes=($(ls "$THEMES_DIR"))
+  local themes=() current idx next i line
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && themes+=("$line")
+  done < <(ls "$THEMES_DIR")
   current="$(theme_current 2>/dev/null || echo "${themes[0]}")"
   for i in "${!themes[@]}"; do
     [[ "${themes[$i]}" == "$current" ]] && idx=$i && break
   done
   next="${themes[$(( (${idx:-0} + 1) % ${#themes[@]} ))]}"
   theme_set "$next"
+}
+
+# Omarchy pops a walker menu to choose a theme. osascript draws a native
+# picker with no dependency at all, which beats requiring a launcher extension.
+theme_pick() {
+  local names=() dir current choice
+  for dir in "$THEMES_DIR"/*/; do names+=("$(basename "$dir")"); done
+  [[ ${#names[@]} -gt 0 ]] || die "No themes found in $THEMES_DIR"
+  current="$(theme_current 2>/dev/null || echo '')"
+
+  # Build the AppleScript list literal. Each name is quoted so that a slug with
+  # a hyphen is read as a string rather than an expression.
+  local list="" name
+  for name in "${names[@]}"; do
+    [[ -n "$list" ]] && list+=", "
+    list+="\"$name\""
+  done
+
+  choice="$(osascript <<APPLESCRIPT 2>/dev/null || true
+set picked to choose from list {$list} with title "omacos" with prompt "Theme" default items {"$current"} without multiple selections allowed
+if picked is false then
+  return ""
+else
+  return item 1 of picked
+end if
+APPLESCRIPT
+)"
+
+  # Empty means Cancel, or no GUI session to draw into.
+  [[ -n "$choice" ]] || return 0
+  theme_set "$choice"
 }
 
 # --------------------------------------------------------------- macOS chrome
@@ -331,6 +367,103 @@ cmd_reload() {
 }
 
 # ---------------------------------------------------------------------------
+# The cheatsheet is generated from ~/.aerospace.toml rather than kept as a
+# second hand-written list. That file is explicitly the user's to edit, so a
+# hand-maintained copy would start drifting the first time anyone rebinds a
+# key — and a cheatsheet that lies is worse than none.
+#
+# This is a reader, not a TOML parser: the config is regular enough that awk
+# can walk it. `[mode.<name>.binding]` opens a section, `# --- Title ---` names
+# a group, and every binding is one `key = value` line. It would mis-read a
+# multi-line array or a command containing a comma or a single quote; the
+# shipped config has none, and the failure is cosmetic if a user's does.
+cmd_keys() {
+  local config="$HOME/.aerospace.toml"
+  [[ -f "$config" ]] || die "No $config — run 'omacos install'"
+
+  local out
+  out="$(awk -v bold="$BOLD" -v dim="$DIM" -v reset="$RESET" -v q="'" '
+    function trim(x) { sub(/^[ \t]+/, "", x); sub(/[ \t]+$/, "", x); return x }
+
+    # Strip one leading and one trailing quote, rather than every quote, so an
+    # embedded apostrophe survives.
+    function unq(x) {
+      if (substr(x, 1, 1) == q) x = substr(x, 2)
+      if (substr(x, length(x), 1) == q) x = substr(x, 1, length(x) - 1)
+      return x
+    }
+
+    # Turn a raw command into something readable. The exec bindings are the
+    # verbose ones; AeroSpace native commands already read as English.
+    function pretty(v,   n, i, parts, out, item) {
+      if (substr(v, 1, 1) == "[") {
+        sub(/^\[/, "", v); sub(/\]$/, "", v)
+        n = split(v, parts, ",")
+        out = ""
+        for (i = 1; i <= n; i++) {
+          item = unq(trim(parts[i]))
+          if (item == "mode main") continue   # bookkeeping, not a user action
+          out = (out == "" ? item : out " ; " item)
+        }
+        v = out
+      } else {
+        v = unq(v)
+      }
+      sub(/^exec-and-forget /, "", v)
+      gsub(/~\/\.config\/omacos\/libexec\/omacos-/, "", v)
+      gsub(/\.sh( |$)/, " ", v)
+      sub(/^open -na Ghostty --args -e /, "ghostty: ", v)
+      sub(/^open -na Ghostty[ \t]*$/, "ghostty", v)
+      sub(/^open -n?a /, "open ", v)
+      return trim(v)
+    }
+
+    /^\[mode\.[A-Za-z0-9_]+\.binding\][ \t]*$/ {
+      mode = $0
+      sub(/^\[mode\./, "", mode); sub(/\.binding\][ \t]*$/, "", mode)
+      section = ""
+      printf "\n%s%s%s mode%s\n", bold, toupper(substr(mode, 1, 1)), substr(mode, 2), reset
+      next
+    }
+    /^\[/ { mode = ""; next }        # any other table ends the binding block
+    mode == "" { next }
+
+    /^#[ \t]*---[ \t]/ {
+      section = $0
+      sub(/^#[ \t]*---[ \t]*/, "", section)
+      sub(/[ \t-]+$/, "", section)
+      shown = 0
+      next
+    }
+
+    /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*[ \t]*=/ {
+      eq  = index($0, "=")
+      key = trim(substr($0, 1, eq - 1))
+      val = trim(substr($0, eq + 1))
+
+      # Cut any trailing `# comment` by ending the value at its own closing
+      # delimiter instead of searching for a "#", which can appear in a URL.
+      if (substr(val, 1, 1) == q) {
+        close_at = index(substr(val, 2), q)
+        if (close_at > 0) val = substr(val, 1, close_at + 1)
+      } else if (substr(val, 1, 1) == "[") {
+        close_at = index(val, "]")
+        if (close_at > 0) val = substr(val, 1, close_at)
+      }
+
+      if (section != "" && !shown) { printf "\n  %s%s%s\n", dim, section, reset; shown = 1 }
+      printf "    %-24s %s\n", key, pretty(val)
+    }
+  ' "$config")"
+
+  if [[ "${1:-}" == "--pager" ]] && command -v less >/dev/null 2>&1; then
+    printf '%s\n\n' "$out" | less -R
+  else
+    printf '%s\n' "$out"
+  fi
+}
+
+# ---------------------------------------------------------------------------
 cmd_doctor() {
   echo "${BOLD}omacos doctor${RESET}"
   echo
@@ -369,13 +502,13 @@ cmd_doctor() {
 
   echo "Services"
   if pgrep -x AeroSpace >/dev/null 2>&1; then
-    printf "  ${GREEN}✓${RESET} AeroSpace running\n"
+    printf '  %s✓%s AeroSpace running\n' "$GREEN" "$RESET"
   else
-    printf "  ${RED}✗${RESET} AeroSpace not running ${DIM}(open it and grant Accessibility permission)${RESET}\n"
+    printf '  %s✗%s AeroSpace not running %s(open it and grant Accessibility permission)%s\n' "$RED" "$RESET" "$DIM" "$RESET"
   fi
   pgrep -x borders >/dev/null 2>&1 \
-    && printf "  ${GREEN}✓${RESET} borders running\n" \
-    || printf "  ${YELLOW}!${RESET} borders not running ${DIM}(brew services start borders)${RESET}\n"
+    && printf '  %s✓%s borders running\n' "$GREEN" "$RESET" \
+    || printf '  %s!%s borders not running %s(brew services start borders)%s\n' "$YELLOW" "$RESET" "$DIM" "$RESET"
   echo
 
   echo "Theme"
@@ -417,6 +550,7 @@ main() {
     pkg|package)      cmd_pkg "$@" ;;
     config)           cmd_config "$@" ;;
     reload)           cmd_reload ;;
+    keys)             cmd_keys "$@" ;;
     doctor)           cmd_doctor ;;
     uninstall)        cmd_uninstall ;;
     version|-v)       echo "omacos 0.1.0" ;;
