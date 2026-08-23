@@ -3,7 +3,23 @@
 # This file lives at ~/.aerospace.toml and is YOURS. Edit freely.
 # Reference: https://nikitabobko.github.io/AeroSpace/guide
 #
-# The modifier is alt (Option). Cmd is left to macOS.
+# Ported from the Omarchy hotkey set: https://omarchy.org/manual/hotkeys/
+#
+#   Omarchy Super          -> alt
+#   Omarchy Super + Shift  -> alt + shift
+#   Omarchy Super + Ctrl   -> alt + ctrl
+#   Omarchy Super + Alt    -> extras mode (alt-;)
+#
+# Cmd is never bound. AeroSpace installs a global event tap and swallows what
+# it grabs, so any cmd chord we took would be gone from every app on the
+# system — cmd-alt-i (devtools), cmd-alt-arrow (browser tabs) and cmd-alt-esc
+# (Force Quit) are the ones that would hurt.
+#
+# alt-ctrl is the cheapest plane on macOS: holding ctrl suppresses text input,
+# so ctrl-alt-<key> costs no Option character. The Omarchy Super+Ctrl group
+# (system panels) lives there for exactly that reason.
+#
+# Run `omacos keys` (or alt-k) for the cheatsheet.
 
 after-login-command = []
 
@@ -30,6 +46,17 @@ automatically-unhide-macos-hidden-apps = false
 [key-mapping]
 preset = 'qwerty'
 
+# AeroSpace launches from /Applications, so exec-and-forget inherits launchd's
+# minimal PATH — Homebrew's bin is not on it and `omacos` would not resolve.
+# AeroSpace's own default only prepends the Apple Silicon prefix, so both are
+# listed here; the one that does not exist on a given machine is harmless.
+# This is a static file and cannot call lib.sh's brew_prefix helper.
+[exec]
+inherit-env-vars = true
+
+[exec.env-vars]
+PATH = '/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:${HOME}/.local/bin:${PATH}'
+
 [gaps]
 inner.horizontal = 8
 inner.vertical   = 8
@@ -43,40 +70,58 @@ outer.right      = 8
 # ---------------------------------------------------------------------------
 [mode.main.binding]
 
-# --- Launchers ---
-alt-enter = 'exec-and-forget open -na Ghostty'
-alt-b     = 'exec-and-forget open -a "Google Chrome"'
-alt-f     = 'exec-and-forget open -a Finder'
-alt-n     = 'exec-and-forget open -na Ghostty --args -e nvim'
+# --- Navigating: focus -----------------------------------------------------
+# Omarchy uses arrows here, not hjkl. Taking arrows leaves alt-h and alt-l
+# unbound and free for you — see the note at the bottom of this file.
+alt-left  = 'focus left'
+alt-down  = 'focus down'
+alt-up    = 'focus up'
+alt-right = 'focus right'
 
-# --- Window management ---
-alt-q                = 'close'
-alt-shift-f          = 'fullscreen'
-alt-shift-space      = 'layout floating tiling'
-alt-slash            = 'layout tiles horizontal vertical'
-alt-comma            = 'layout accordion horizontal vertical'
+# Omarchy Super + Shift + Arrow. AeroSpace also has a literal `swap`, but
+# `move` additionally crosses container boundaries, which is what you want
+# when a window needs to leave the split it is in.
+alt-shift-left  = 'move left'
+alt-shift-down  = 'move down'
+alt-shift-up    = 'move up'
+alt-shift-right = 'move right'
 
-# --- Focus ---
-alt-h = 'focus left'
-alt-j = 'focus down'
-alt-k = 'focus up'
-alt-l = 'focus right'
+# --- Navigating: cycling ---------------------------------------------------
+# Omarchy's standalone Alt+Tab cycles windows within the workspace. alt-tab is
+# spoken for by Super+Tab (next workspace), so this lands on backtick, which
+# is where macOS already trains the gesture (cmd-backtick cycles an app's
+# windows). Walks the workspace tree, so tiled windows only.
+alt-backtick       = 'focus --wrap-around dfs-next'
+alt-shift-backtick = 'focus --wrap-around dfs-prev'
 
-# --- Move ---
-alt-shift-h = 'move left'
-alt-shift-j = 'move down'
-alt-shift-k = 'move up'
-alt-shift-l = 'move right'
+# Omarchy Ctrl+Alt+Tab. Deliberately NOT on alt-ctrl-arrows: Omarchy's tmux
+# config uses ctrl-alt-arrows for pane movement, and a global grab here would
+# silently kill that inside Ghostty.
+alt-ctrl-backtick       = 'focus-monitor --wrap-around next'
+alt-ctrl-shift-backtick = 'focus-monitor --wrap-around prev'
 
-# --- Resize ---
-alt-minus  = 'resize smart -50'
-alt-equal  = 'resize smart +50'
-alt-shift-0 = 'balance-sizes'
+# --- Navigating: windows ---------------------------------------------------
+alt-w     = 'close'
+alt-f     = 'fullscreen'
+alt-t     = 'layout floating tiling'
+alt-j     = 'layout tiles horizontal vertical'
 
-# --- Join (merge window into a neighbor's container) ---
-alt-shift-semicolon = 'mode service'
+# Not an Omarchy binding. AeroSpace has no window grouping (Omarchy's Super+G
+# family), and accordion is the closest thing it has to a stack, so it gets
+# the key Omarchy spends on dismissing notifications — which macOS cannot do.
+alt-comma = 'layout accordion horizontal vertical'
 
-# --- Workspaces ---
+# --- Navigating: resize ----------------------------------------------------
+# Omarchy resizes directionally (expand left, shrink up). AeroSpace has no
+# directional resize in main mode; `resize smart` grows or shrinks along the
+# parent container's axis, which is the honest equivalent. Directional resize
+# is available in extras mode on the arrow keys.
+alt-minus      = 'resize smart -50'
+alt-equal      = 'resize smart +50'
+alt-ctrl-minus = 'resize smart -200'   # Omarchy Super+Ctrl: bigger steps
+alt-ctrl-equal = 'resize smart +200'
+
+# --- Navigating: workspaces ------------------------------------------------
 alt-1 = 'workspace 1'
 alt-2 = 'workspace 2'
 alt-3 = 'workspace 3'
@@ -97,23 +142,172 @@ alt-shift-7 = 'move-node-to-workspace 7 --focus-follows-window'
 alt-shift-8 = 'move-node-to-workspace 8 --focus-follows-window'
 alt-shift-9 = 'move-node-to-workspace 9 --focus-follows-window'
 
-alt-tab       = 'workspace-back-and-forth'
-alt-shift-tab = 'move-workspace-to-monitor --wrap-around next'
+# Omarchy Super+Shift+Alt+N — move the window but stay put. Free to sit on
+# alt-ctrl because Omarchy's Super+Ctrl+1-9 toggles status bar panels and no
+# status bar ships with omacos.
+alt-ctrl-1 = 'move-node-to-workspace 1'
+alt-ctrl-2 = 'move-node-to-workspace 2'
+alt-ctrl-3 = 'move-node-to-workspace 3'
+alt-ctrl-4 = 'move-node-to-workspace 4'
+alt-ctrl-5 = 'move-node-to-workspace 5'
+alt-ctrl-6 = 'move-node-to-workspace 6'
+alt-ctrl-7 = 'move-node-to-workspace 7'
+alt-ctrl-8 = 'move-node-to-workspace 8'
+alt-ctrl-9 = 'move-node-to-workspace 9'
+
+alt-tab       = 'workspace --wrap-around next'
+alt-shift-tab = 'workspace --wrap-around prev'
+alt-ctrl-tab  = 'workspace-back-and-forth'
+
+# Omarchy Super+Shift+Alt+Arrows
+alt-ctrl-shift-left  = 'move-workspace-to-monitor left'
+alt-ctrl-shift-down  = 'move-workspace-to-monitor down'
+alt-ctrl-shift-up    = 'move-workspace-to-monitor up'
+alt-ctrl-shift-right = 'move-workspace-to-monitor right'
+
+# Scratchpad. Omarchy's is a floating overlay; this is an ordinary workspace
+# named S that gets summoned onto whichever monitor you are looking at. Close
+# in use, not the same mechanism.
+alt-s      = 'summon-workspace S'
+alt-ctrl-s = 'move-node-to-workspace S'
+
+# --- Modes -----------------------------------------------------------------
+alt-semicolon       = 'mode extras'
+alt-shift-semicolon = 'mode service'
+
+# --- Launching -------------------------------------------------------------
+# `open -na` spawns a NEW instance, `open -a` raises the existing one. Every
+# launcher below that should give you a fresh window on each press uses -na;
+# single-instance macOS apps (Music, Mail, Calendar...) use -a because a
+# second instance is either impossible or actively wrong for them.
+alt-enter           = 'exec-and-forget open -na Ghostty'
+alt-shift-enter     = 'exec-and-forget open -na "Google Chrome"'
+alt-ctrl-enter      = 'exec-and-forget open -na Ghostty --args -e claude'
+
+# Raycast is the Omarchy menu. Omarchy's Super+Space is deliberately NOT bound
+# here — set Option+Space as Raycast's own hotkey in Raycast Settings instead.
+# If AeroSpace grabbed alt-space, Raycast's hotkey would never see the event.
+alt-shift-space = 'exec-and-forget open -a Raycast'
+
+# Finder is single-instance and `open -a` only raises the existing window, so
+# a new one has to be asked for explicitly — see the helper.
+alt-shift-f = 'exec-and-forget ~/.config/omacos/libexec/omacos-finder.sh'
+
+alt-shift-n = 'exec-and-forget open -na Ghostty --args -e nvim'
+alt-shift-d = 'exec-and-forget open -na Ghostty --args -e lazydocker'
+alt-shift-m = 'exec-and-forget open -a Music'
+alt-shift-c = 'exec-and-forget open -a Calendar'
+alt-shift-e = 'exec-and-forget open -a Mail'
+alt-shift-g = 'exec-and-forget open -a Messages'
+alt-shift-o = 'exec-and-forget open -a Obsidian'
+
+# macOS ships a password manager now, so Omarchy's 1Password binding has a
+# built-in target and needs no extra cask.
+alt-shift-slash = 'exec-and-forget open -a Passwords'
+
+# Omarchy's web-app launchers. omacos-webapp.sh prefers a native app when one
+# is installed and falls back to a chromeless Chrome window, so these work on
+# a machine that has neither.
+alt-shift-a = 'exec-and-forget ~/.config/omacos/libexec/omacos-webapp.sh https://chatgpt.com ChatGPT'
+alt-shift-p = 'exec-and-forget ~/.config/omacos/libexec/omacos-webapp.sh https://photos.google.com'
+alt-shift-s = 'exec-and-forget ~/.config/omacos/libexec/omacos-webapp.sh https://maps.google.com'
+alt-shift-x = 'exec-and-forget ~/.config/omacos/libexec/omacos-webapp.sh https://x.com'
+alt-shift-y = 'exec-and-forget ~/.config/omacos/libexec/omacos-webapp.sh https://youtube.com'
+
+# --- System ----------------------------------------------------------------
+# System Settings panes. Every extension id below was read off
+# /System/Library/ExtensionKit/Extensions on macOS 26; Apple has renamed these
+# twice since Ventura, so re-check them if a pane stops opening.
+alt-ctrl-a = 'exec-and-forget open "x-apple.systempreferences:com.apple.Sound-Settings.extension"'
+alt-ctrl-b = 'exec-and-forget open "x-apple.systempreferences:com.apple.BluetoothSettings"'
+alt-ctrl-w = 'exec-and-forget open "x-apple.systempreferences:com.apple.wifi-settings-extension"'
+alt-ctrl-d = 'exec-and-forget open "x-apple.systempreferences:com.apple.Displays-Settings.extension"'
+alt-ctrl-p = 'exec-and-forget open "x-apple.systempreferences:com.apple.Battery-Settings.extension"'
+
+alt-ctrl-t = 'exec-and-forget open -na Ghostty --args -e btop'
+alt-ctrl-q = 'exec-and-forget open -a Calculator'
+alt-ctrl-h = 'exec-and-forget open -a "System Information"'
+
+# The cmd-shift-5 capture toolbar, which is Omarchy's capture menu.
+alt-ctrl-c = 'exec-and-forget open -a Screenshot'
+
+# Omarchy Super+PrintScreen. Macs have no PrintScreen key; Digital Color Meter
+# ships with macOS and needs no Raycast extension.
+alt-ctrl-shift-c = 'exec-and-forget open -a "Digital Color Meter"'
+
+alt-esc    = 'exec-and-forget ~/.config/omacos/libexec/omacos-system-menu.sh'
+alt-ctrl-l = 'exec-and-forget ~/.config/omacos/libexec/omacos-lock.sh'
+alt-ctrl-i = 'exec-and-forget ~/.config/omacos/libexec/omacos-caffeinate.sh'
+
+# Reads the URL out of the frontmost browser. Needs an Automation grant for
+# that browser the first time — macOS will ask.
+alt-shift-l = 'exec-and-forget ~/.config/omacos/libexec/omacos-copy-url.sh'
+
+alt-ctrl-shift-a = 'exec-and-forget ~/.config/omacos/libexec/omacos-agent-pick.sh'
+
+# --- Style -----------------------------------------------------------------
+alt-ctrl-space       = 'exec-and-forget omacos theme wallpaper'
+alt-ctrl-shift-space = 'exec-and-forget omacos theme pick'
+
+# --- Help ------------------------------------------------------------------
+alt-k = 'exec-and-forget open -na Ghostty --args -e omacos keys --pager'
+
+# ---------------------------------------------------------------------------
+# Extras mode — alt-;  then a key.  esc returns to main.
+#
+# Omarchy's Super+Alt and Super+Shift+Alt planes. Most of what lived there
+# (window grouping, scratchpad overlays, monitor scaling, webcam overlays) has
+# no AeroSpace equivalent, so the handful of survivors go in a mode rather
+# than earning a four-modifier chord of their own.
+# ---------------------------------------------------------------------------
+[mode.extras.binding]
+esc = 'mode main'
+
+# Directional resize — Omarchy's Super+Minus/Equal semantics, which
+# `resize smart` in main mode cannot express.
+left  = ['resize width -50',  'mode main']
+right = ['resize width +50',  'mode main']
+up    = ['resize height +50', 'mode main']
+down  = ['resize height -50', 'mode main']
+
+# Omarchy Super+Alt+Minus/Equal — the same resize in smaller steps. No
+# 'mode main' here, so you can tap it repeatedly to nudge.
+minus = 'resize smart -10'
+equal = 'resize smart +10'
+
+enter = ['exec-and-forget open -na Ghostty --args -e tmux new-session -A -s main', 'mode main']
+b     = ['exec-and-forget open -na "Google Chrome" --args --incognito', 'mode main']
+a     = ['exec-and-forget ~/.config/omacos/libexec/omacos-webapp.sh https://grok.com', 'mode main']
+g     = ['exec-and-forget ~/.config/omacos/libexec/omacos-webapp.sh https://web.whatsapp.com WhatsApp', 'mode main']
+e     = ['exec-and-forget open "mailto:"', 'mode main']
 
 # ---------------------------------------------------------------------------
 # Service mode — alt-shift-;  then a key.  esc returns to main.
+# AeroSpace's own plumbing: layout surgery and recovery.
 # ---------------------------------------------------------------------------
 [mode.service.binding]
 esc       = ['reload-config', 'mode main']
 r         = ['flatten-workspace-tree', 'mode main']
 f         = ['layout floating tiling', 'mode main']
 backspace = ['close-all-windows-but-current', 'mode main']
+0         = ['balance-sizes', 'mode main']
 
-# Join with a neighbor
-alt-shift-h = ['join-with left', 'mode main']
-alt-shift-j = ['join-with down', 'mode main']
-alt-shift-k = ['join-with up', 'mode main']
-alt-shift-l = ['join-with right', 'mode main']
+# Merge the focused window into the neighbouring container.
+h = ['join-with left',  'mode main']
+j = ['join-with down',  'mode main']
+k = ['join-with up',    'mode main']
+l = ['join-with right', 'mode main']
+
+# Send the window to another monitor and follow it there.
+left  = ['move-node-to-monitor left --focus-follows-window', 'mode main']
+down  = ['move-node-to-monitor down --focus-follows-window', 'mode main']
+up    = ['move-node-to-monitor up --focus-follows-window', 'mode main']
+right = ['move-node-to-monitor right --focus-follows-window', 'mode main']
+
+# Suspend tiling entirely, for the app that refuses to cooperate. While
+# disabled AeroSpace ignores its own bindings, so the way back is to run
+# `aerospace enable on` in a terminal.
+e = ['enable toggle', 'mode main']
 
 # ---------------------------------------------------------------------------
 # Per-app rules
@@ -137,7 +331,54 @@ run = 'layout floating'
 if.app-id = 'com.apple.ActivityMonitor'
 run = 'layout floating'
 
+# Utilities the keybindings above open. All of them are small fixed-size
+# panels that a tiling layout would stretch into nonsense.
+[[on-window-detected]]
+if.app-id = 'com.apple.calculator'
+run = 'layout floating'
+
+[[on-window-detected]]
+if.app-id = 'com.apple.DigitalColorMeter'
+run = 'layout floating'
+
+[[on-window-detected]]
+if.app-id = 'com.apple.screenshot.launcher'
+run = 'layout floating'
+
+[[on-window-detected]]
+if.app-id = 'com.apple.SystemProfiler'
+run = 'layout floating'
+
+[[on-window-detected]]
+if.app-id = 'com.apple.Passwords'
+run = 'layout floating'
+
+[[on-window-detected]]
+if.app-id = 'com.apple.archiveutility'
+run = 'layout floating'
+
 # Example: pin an app to a workspace.
 # [[on-window-detected]]
 # if.app-id = 'com.tinyspeck.slackmacgap'
 # run = 'move-node-to-workspace 4'
+
+# ---------------------------------------------------------------------------
+# Deliberately unbound, and yours to take
+# ---------------------------------------------------------------------------
+#
+#   alt-h, alt-l          Omarchy has no Super+H or Super+L that survives the
+#                         port, and focus moved to the arrow keys.
+#   alt-slash             Omarchy's Super+/ steps monitor scaling; macOS has
+#                         no CLI for that.
+#   alt-space             Left free for Raycast's own hotkey.
+#   alt-ctrl-v            Omarchy's clipboard manager. Set this in Raycast
+#                         Settings > Extensions > Clipboard History instead —
+#                         omacos does not guess at Raycast deeplinks.
+#   alt-shift-minus/equal Omarchy's vertical resize. Left unbound so that
+#                         Option+Shift+Minus stays the em dash; the same
+#                         resize is on the arrows in extras mode.
+#   alt-e/i/n/u           Never bind these. They are the Option dead keys for
+#                         ´ ˆ ˜ ¨, and install/macos-defaults.sh turns off
+#                         press-and-hold, so there is no other way to type an
+#                         accented character on an omacos machine.
+#   any cmd chord         Belongs to macOS. See the header.
