@@ -6,9 +6,9 @@ class Omacos < Formula
   desc "Opinionated, keyboard-driven macOS development environment"
   homepage "https://github.com/zjr-roth/omacos"
   url "https://github.com/zjr-roth/omacos/archive/refs/tags/v0.1.0.tar.gz"
-  sha256 "REPLACE_WITH_SHA256_OF_THE_TARBALL"
+  sha256 "261a6bc89af5044f3e72a977049d151cb7d70ce1880d85d642f5731a5d32b35b"
   license "MIT"
-  head "https://github.com/zjr-roth/omacos.git", branch: "main"
+  head "https://github.com/zjr-roth/omacos.git", branch: "master"
 
   depends_on :macos
 
