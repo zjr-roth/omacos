@@ -61,11 +61,24 @@ main() {
   echo "  Next steps:"
   echo "    1. Open AeroSpace from Applications and grant Accessibility permission"
   echo "       (System Settings > Privacy & Security > Accessibility)"
+  echo "       Nothing tiles and no keybinding fires until this is granted."
   echo "    2. Restart your shell:  exec zsh"
   echo "    3. Try it:              alt+enter for a terminal, alt+1/2/3 to switch"
-  echo "    4. Authenticate agents: run 'claude' and log in"
+  echo "    4. Set Raycast's hotkey to Option+Space in Raycast Settings."
+  echo "       omacos leaves alt+space unbound on purpose so Raycast can have it."
+  echo "    5. Authenticate agents: run 'claude' and log in"
   echo
-  echo "  Keybindings:  cat $OMACOS_ROOT/README.md"
+  echo "  Some bindings ask for a permission the first time you press them:"
+  echo "    alt+esc  restart/shut down  -> Automation > System Events"
+  echo "    alt+shift+l  copy URL       -> Automation > your browser"
+  echo "    alt+ctrl+l   lock screen    -> needs Lock Screen > Require password"
+  echo "  Each raises a macOS dialog once. Denying one makes that binding silent,"
+  echo "  not broken; re-enable it under Privacy & Security."
+  echo
+  echo "  A few macOS defaults (key repeat, Dock, Finder) only fully apply after"
+  echo "  you log out and back in."
+  echo
+  echo "  Keybindings:  omacos keys   (or press alt+k)"
   echo "  Change theme: omacos theme list"
   echo
 }

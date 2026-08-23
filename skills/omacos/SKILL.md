@@ -41,11 +41,26 @@ Shell aliases and functions go in `local.zsh`, never `omacos.zsh`.
 ## AeroSpace specifics
 
 The modifier is `alt` (Option). Cmd belongs to macOS; binding it causes
-collisions with system and app shortcuts.
+collisions with system and app shortcuts. AeroSpace's event tap is global and
+wins, so a `cmd-alt-i` binding removes DevTools from every browser.
 
-Config is TOML. Bindings live under `[mode.main.binding]`. Key names follow
-AeroSpace's own scheme: `alt-shift-h`, `alt-enter`, `alt-slash`, `alt-minus`.
+Config is TOML. Bindings live under `[mode.main.binding]`, plus two submodes:
+`[mode.extras.binding]` (entered with `alt-;`) and `[mode.service.binding]`
+(`alt-shift-;`). Key names follow AeroSpace's own scheme: `alt-shift-h`,
+`alt-enter`, `alt-slash`, `alt-minus`.
 Reference: https://nikitabobko.github.io/AeroSpace/guide
+
+A global `alt-<letter>` binding steals that character from every text field on
+the machine. **Never bind `alt-e`, `alt-i`, `alt-n` or `alt-u`** — they are the
+dead keys for ´ ˆ ˜ ¨, and omacos disables press-and-hold, so there would be no
+way left to type an accented character. `alt-ctrl-<key>` costs nothing, because
+holding Ctrl suppresses text input; prefer it for anything new.
+
+`alt-h`, `alt-l`, `alt-slash`, `alt-space` and `alt-ctrl-v` are intentionally
+unbound and are the right place to put a user's new binding.
+
+Run `omacos keys` to see the current set — it is generated from the live
+config, so it reflects any edit immediately.
 
 Validate any change before declaring success:
 

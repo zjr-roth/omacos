@@ -24,8 +24,12 @@ install/
   ai.sh             Agent CLI stubs, skill symlinks.
   finalize.sh       Start services, symlink the CLI onto PATH.
 config/             Default configs, copied to ~/ at install.
+  aerospace/aerospace.toml   -> ~/.aerospace.toml  (all keybindings)
 themes/<slug>/      colors.toml (source) + generated per-tool configs.
-libexec/            JXA helpers for the macOS APIs bash cannot reach.
+libexec/            Helpers the configs call out to: JXA where bash cannot
+                    reach a macOS API, bash for keybindings that need more
+                    than one command. Symlinked to ~/.config/omacos/libexec
+                    so .aerospace.toml can reach them by a stable path.
 tools/              Maintainer scripts. Not shipped behaviour.
 bin/omacos          User-facing CLI dispatcher.
 skills/omacos/      Agent skill shipped to ~/.claude/skills etc.
@@ -50,6 +54,16 @@ script. Quote all variable expansions. Prefer `[[ ]]` over `[ ]`.
 
 **Fail loudly on real problems, quietly on optional ones.** A missing Xcode CLT
 is `die`. A package that failed to install is `warn` and continue.
+
+**Option is a shared resource.** A global `alt-<key>` binding in AeroSpace
+steals that character from every text field on the machine — `alt-8` is `•`,
+`alt-;` is `…`. Never bind `alt-e`, `alt-i`, `alt-n`, `alt-u`: those are the
+dead keys for ´ ˆ ˜ ¨, and `install/macos-defaults.sh` disables press-and-hold,
+so binding them leaves no way at all to type an accented character. `alt-ctrl`
+is the free plane — holding Ctrl suppresses text input, so it costs nothing.
+
+**Never bind Cmd.** AeroSpace's event tap is global and wins, so one `cmd-alt-i`
+binding removes DevTools from every browser on the system. Cmd belongs to macOS.
 
 **Comment the why, not the what.** `# Kill window animations — they fight the
 tiling manager` is useful. `# set the variable` is not.
@@ -81,6 +95,13 @@ to them are lost on the next build. The generator leaves `neovim.lua` and
 wallpapers; without a `neovim.lua` it generates one driving `aether.nvim` from
 the palette. Slug must match the directory name.
 
+**A keybinding:** edit `config/aerospace/aerospace.toml` — never `~/.aerospace.toml`,
+which belongs to the user and the installer. Check it against `omacos keys`,
+which generates the cheatsheet by reading the installed config, so a new
+binding needs no second edit anywhere. Anything longer than one simple command
+goes in `libexec/omacos-<name>.sh` and is called through
+`~/.config/omacos/libexec/`.
+
 **An install step:** create `install/<name>.sh`, add the name to the `STEPS`
 array in `install.sh`. Use `return`, never `exit`.
 
@@ -88,6 +109,11 @@ array in `install.sh`. Use `return`, never `exit`.
 `case` in `main()`, and document it in `usage()` and the README.
 
 ## Things that will bite you
+
+`exec-and-forget` runs under launchd's minimal PATH, not your shell's, so
+`omacos` and Homebrew binaries are invisible to it unless `[exec.env-vars]` in
+`.aerospace.toml` puts them back. That file is static and cannot call
+`brew_prefix`, so it lists both prefixes.
 
 AeroSpace does not hot-reload — `aerospace reload-config` is required after any
 `.aerospace.toml` change, and it's the only way to see TOML syntax errors.
